@@ -1,0 +1,15 @@
+# Copy to terraform.tfvars and fill in your values (terraform.tfvars is gitignored).
+
+aws_region        = "eu-north-1"
+availability_zone = "eu-north-1a"
+
+key_name         = "your-ec2-keypair-name"
+allowed_ssh_cidr = "YOUR.PUBLIC.IP.ADDRESS/32"
+
+s3_bucket_name = "cloudops-deploypilot-bucket"
+
+# Optional — leave empty for a hobby project with no purchased domain.
+# Use `terraform output -raw sslip_domain` for a free Let's Encrypt-compatible hostname.
+domain_name       = ""
+create_dns_record = false
+route53_zone_id   = ""

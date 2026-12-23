@@ -13,12 +13,17 @@ const routes = require('./routes');
 
 const app = express();
 
+// Trust the first reverse proxy (Nginx) for X-Forwarded-Proto / client IP
+app.set('trust proxy', 1);
+
+const httpsEnabled = process.env.HTTPS_ENABLED === 'true';
+
 // 1. Parse JSON and URL-encoded bodies
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(
   helmet({
-    hsts: false,
+    hsts: httpsEnabled,
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
@@ -44,8 +49,8 @@ app.use(
         ],
         connectSrc: ["'self'"],
 
-        // IMPORTANT: this must use the literal CSP directive name
-        "upgrade-insecure-requests": null
+        // Only force HTTPS upgrades when running behind TLS termination (HTTPS_ENABLED=true)
+        "upgrade-insecure-requests": httpsEnabled ? [] : null
       }
     }
   })

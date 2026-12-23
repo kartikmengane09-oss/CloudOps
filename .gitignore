@@ -17,3 +17,11 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 logs/
+
+# Terraform local state, provider cache, and variable files
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform.lock.hcl

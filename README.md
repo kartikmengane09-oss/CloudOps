@@ -40,7 +40,13 @@ The repository uses a modular structure separating configurations, routes, middl
 ├── docker-compose.yml          # Production Compose stack (+ optional Nginx profile)
 ├── docker-compose.dev.yml      # Development override with live reload
 ├── nginx/
-│   └── default.conf            # Reverse proxy config forwarding to deploypilot:3000
+│   ├── default.conf            # Reverse proxy config for Docker Compose
+│   └── ec2-https.conf          # Production EC2 Nginx TLS config (public -> private app)
+├── infra/                      # Terraform IaC (VPC, subnets, SGs, EC2, optional DNS)
+├── scripts/
+│   ├── setup-nginx-ssl.sh      # Nginx + Certbot (Let's Encrypt) setup on public EC2
+│   └── setup-app-server.sh     # Node 22 + PM2 bootstrap on private EC2
+├── NETWORKING.md               # VPC architecture, DNS/TLS guide & troubleshooting runbook
 ├── .gitignore                  # Excludes .env credentials and node modules
 ├── .env                        # Local environment parameters (non-committed)
 ├── .env.example                # Shared environment variable templates
