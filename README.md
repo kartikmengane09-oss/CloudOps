@@ -35,11 +35,17 @@ Designed for high durability and performance, DeployPilot is prepared for AWS EC
 The repository uses a modular structure separating configurations, routes, middlewares, and views:
 
 ```
-├── Dockerfile                  # Multi-stage Docker builder and runner configurations
-├── .dockerignore               # File exclusions for Docker contexts
+├── Dockerfile                  # Multi-stage Node 22 Alpine production image
+├── .dockerignore               # File exclusions for Docker build context
+├── docker-compose.yml          # Production Compose stack (+ optional Nginx profile)
+├── docker-compose.dev.yml      # Development override with live reload
+├── nginx/
+│   └── default.conf            # Reverse proxy config forwarding to deploypilot:3000
 ├── .gitignore                  # Excludes .env credentials and node modules
 ├── .env                        # Local environment parameters (non-committed)
 ├── .env.example                # Shared environment variable templates
+├── data/
+│   └── deployments.json        # Seed deployment history loaded at startup
 ├── package.json                # Project dependencies and script maps
 ├── README.md                   # System documentation
 ├── src/                        # Express application source code
@@ -165,6 +171,27 @@ Access the dashboard by navigating to `http://localhost:3000`.
 
 ### Option A: Running with Docker (Recommended)
 
+#### Using Docker Compose
+1. **Build and start the container**:
+   ```bash
+   docker compose up -d --build
+   ```
+2. **Start with the optional Nginx reverse proxy** (exposed on `NGINX_PORT`, default `8080`):
+   ```bash
+   NGINX_PROXY=true docker compose --profile with-nginx up -d --build
+   ```
+3. **Run in development mode** (live reload via `node --watch`):
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+   ```
+4. **View logs / health / stop**:
+   ```bash
+   docker compose ps
+   docker compose logs -f deploypilot
+   docker compose down
+   ```
+
+#### Using Docker CLI directly
 1. **Build image**:
    ```bash
    docker build -t deploypilot:latest .
@@ -176,6 +203,10 @@ Access the dashboard by navigating to `http://localhost:3000`.
      --env-file .env \
      --name deploypilot-app \
      --restart unless-stopped \
+     --read-only \
+     --tmpfs /tmp \
+     --security-opt no-new-privileges:true \
+     --cap-drop ALL \
      deploypilot:latest
    ```
 

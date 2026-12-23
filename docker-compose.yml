@@ -1,0 +1,106 @@
+# ==============================================================================
+# DeployPilot — Production Docker Compose Configuration
+#
+# Quick start:
+#   docker compose up -d --build
+#
+# Run with Nginx reverse proxy in front:
+#   NGINX_PROXY=true docker compose --profile with-nginx up -d --build
+#
+# Note: AWS credentials, S3_BUCKET, EC2_INSTANCE_ID, GITHUB_WEBHOOK_SECRET, etc.
+# are loaded directly from .env when set, leaving unset vars absent so EC2 IAM
+# instance roles continue to work via the AWS SDK default credential chain.
+# ==============================================================================
+
+services:
+  deploypilot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runner
+    image: deploypilot:latest
+    container_name: deploypilot-app
+    restart: unless-stopped
+    init: true
+    # Exceeds the 8s forced-exit timeout inside src/server.js
+    stop_grace_period: 10s
+    ports:
+      - "${PORT:-3000}:${PORT:-3000}"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: ${PORT:-3000}
+      NODE_ENV: ${NODE_ENV:-production}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      DEPLOYMENT_VERSION: ${DEPLOYMENT_VERSION:-v1.0.0 Stable}
+      BUILD_NUMBER: ${BUILD_NUMBER:-20260702.48}
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      CLOUDWATCH_ENABLED: ${CLOUDWATCH_ENABLED:-false}
+      NGINX_PROXY: ${NGINX_PROXY:-false}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    # Hardening: immutable root filesystem, non-root user (in Dockerfile), no Linux caps
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+        reservations:
+          memory: 128M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - deploypilot-net
+
+  # Optional Nginx reverse proxy (enable with: --profile with-nginx)
+  nginx:
+    profiles: ["with-nginx"]
+    image: nginx:1.27-alpine
+    container_name: deploypilot-nginx
+    restart: unless-stopped
+    depends_on:
+      deploypilot:
+        condition: service_healthy
+    ports:
+      - "${NGINX_PORT:-8080}:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/health >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - deploypilot-net
+
+networks:
+  deploypilot-net:
+    driver: bridge

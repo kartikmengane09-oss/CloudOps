@@ -1,40 +1,48 @@
-# Stage 1: Build dependencies and copy assets
-FROM node:20-alpine AS builder
+# syntax=docker/dockerfile:1
+
+# ==============================================================================
+# Stage 1: Install production dependencies only
+# ==============================================================================
+FROM node:22-alpine AS deps
 
 WORKDIR /usr/src/app
 
-# Copy dependency specifications
+# Copy dependency manifests first to maximize Docker layer caching
 COPY package*.json ./
 
-# Install all dependencies
-RUN npm ci
+# Clean install production dependencies (matches package-lock.json)
+RUN npm ci --omit=dev && npm cache clean --force
 
-# Copy codebase contents
-COPY . .
+# ==============================================================================
+# Stage 2: Minimal, hardened production runtime image
+# ==============================================================================
+FROM node:22-alpine AS runner
 
-# Stage 2: Production runtime image
-FROM node:20-alpine AS runner
+LABEL org.opencontainers.image.title="DeployPilot" \
+      org.opencontainers.image.description="Production-ready Cloud Operations & DevOps monitoring dashboard" \
+      org.opencontainers.image.version="1.0.0"
 
 WORKDIR /usr/src/app
 
-# Set env context to production
-ENV NODE_ENV=production
+# Default runtime configuration (override via --env-file or docker-compose.yml)
+ENV NODE_ENV=production \
+    PORT=3000
 
-# Copy package configurations
-COPY package*.json ./
+# Copy production dependencies and application assets owned by non-root user
+COPY --from=deps --chown=node:node /usr/src/app/node_modules ./node_modules
+COPY --chown=node:node package*.json ./
+COPY --chown=node:node src ./src
+COPY --chown=node:node public ./public
+COPY --chown=node:node data ./data
 
-# Install only production dependencies
-RUN npm ci --only=production
-
-# Copy app files from builder stage
-COPY --from=builder /usr/src/app/src ./src
-COPY --from=builder /usr/src/app/public ./public
-
-# Expose server port
-EXPOSE 3000
-
-# Use a non-root process user for container protection
+# Drop privileges to the built-in non-root node user
 USER node
 
-# Start the dashboard server
+EXPOSE 3000
+
+# Container health check backed by the ALB-compatible GET /health endpoint
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+
+# Exec form ensures SIGTERM/SIGINT reach src/server.js for graceful shutdown
 CMD ["node", "src/server.js"]

@@ -1,0 +1,18 @@
+# ==============================================================================
+# DeployPilot — Development Override
+#
+# Run with live reload:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+# ==============================================================================
+
+services:
+  deploypilot:
+    environment:
+      NODE_ENV: development
+      ENVIRONMENT: development
+    command: ["npm", "run", "dev"]
+    read_only: false
+    volumes:
+      - ./src:/usr/src/app/src:ro
+      - ./public:/usr/src/app/public:ro
+      - ./data:/usr/src/app/data:ro
